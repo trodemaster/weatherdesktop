@@ -775,6 +775,10 @@ xcode-select --install
 
 ### Next Items
 - **Add Stevens Pass School Camera**: Add download target for `https://streamer3.brownrice.com/cam-images/stevenspassschool.jpg` and position in composite layout
+- **Monthly timelapse video + archive of renders**: Since 2026-10-31, darkstar keeps every render in `rendered/` (`hud-YYMMDD-HHMM.jpg`, every 5 min, ~2 MB each: ~288/day, ~17 GB/month, see `machine-cfg/darkstar/winter/scripts/run.sh`). Add a monthly job on darkstar that, for the previous month:
+  - renders the month's frames into a timelapse video (ffmpeg; darkstar's Arc B570 can hardware-encode HEVC), optionally one clip per day too
+  - moves that month's JPGs out of `rendered/` into an archive (e.g. `rendered/archive/YYYY-MM/` or a tarball on bulk storage), verifying the video and archive before anything is removed from `rendered/`
+  - runs from a systemd timer next to `winter.timer`, since `rendered/` files are root-owned (or does the work inside the `wd-worker` container like `run.sh` does)
 
 ## Future Enhancements
 

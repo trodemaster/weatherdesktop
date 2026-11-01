@@ -32,9 +32,15 @@ rebuild:
 # Build the binary for current OS/arch
 .PHONY: build
 build:
+ifeq ($(GOOS),darwin)
 	@echo "Building for $(GOOS)/$(GOARCH)..."
 	GOWORK=off CGO_ENABLED=1 GOOS=$(GOOS) GOARCH=$(GOARCH) go build $(BUILD_FLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/wd
 	@echo "✓ Built: $(BUILD_DIR)/$(BINARY_NAME)"
+else
+	@# wd is the macOS host orchestrator (pkg/desktop is Objective-C via cgo);
+	@# other hosts only run the wd-worker container.
+	@echo "Skipping host $(BINARY_NAME) build on $(GOOS): macOS-only (pkg/desktop uses Objective-C)"
+endif
 
 # Build the nightly cache-flush LaunchAgent binary.
 # GOWORK=off: this repo's go.mod is standalone and should not be pulled into the
@@ -155,7 +161,7 @@ help:
 	@echo ""
 	@echo "Build targets:"
 	@echo "  make rebuild       - Rebuild everything (Docker + host binary)"
-	@echo "  make build         - Build host binary (requires CGO)"
+	@echo "  make build         - Build host binary (macOS only; skipped elsewhere)"
 	@echo "  make cacheflush    - Build nightly cache-flush LaunchAgent binary"
 	@echo "  make clean         - Remove build artifacts"
 	@echo "  make deps          - Install/update Go dependencies"

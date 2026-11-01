@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -151,17 +152,24 @@ func (s *Scraper) scrapeTarget(target assets.ScrapeTarget) error {
 	}
 	
 	// Create new page
-	var pageOpts []playwright.BrowserNewPageOptions
+	pageOpts := playwright.BrowserNewPageOptions{}
 	if target.Viewport.X > 0 && target.Viewport.Y > 0 {
-		pageOpts = append(pageOpts, playwright.BrowserNewPageOptions{
-			Viewport: &playwright.Size{Width: target.Viewport.X, Height: target.Viewport.Y},
-		})
+		pageOpts.Viewport = &playwright.Size{Width: target.Viewport.X, Height: target.Viewport.Y}
 	}
-	page, err := s.browser.NewPage(pageOpts...)
+	if target.DeviceScale > 0 {
+		pageOpts.DeviceScaleFactor = playwright.Float(target.DeviceScale)
+	}
+	page, err := s.browser.NewPage(pageOpts)
 	if err != nil {
 		return fmt.Errorf("failed to create page: %w", err)
 	}
 	defer page.Close()
+
+	if target.NWACHours > 0 {
+		if err := s.widenNWACTimeseries(page, target.NWACHours); err != nil {
+			return err
+		}
+	}
 	
 	// Set up console logging in debug mode
 	if s.debug {
@@ -307,6 +315,36 @@ func (s *Scraper) scrapeTarget(target assets.ScrapeTarget) error {
 	}
 	
 	return nil
+}
+
+// widenNWACTimeseries rewrites the start_date of the station page's
+// api.snowobs.com timeseries request to `hours` before its end_date, so the
+// chart the page draws covers that window instead of the default 24h.
+func (s *Scraper) widenNWACTimeseries(page playwright.Page, hours int) error {
+	return page.Route("**/station/data/timeseries/**", func(route playwright.Route) {
+		u, err := url.Parse(route.Request().URL())
+		if err != nil {
+			route.Continue()
+			return
+		}
+		q := u.Query()
+		const layout = "200601021504" // UTC, as the page sends it
+		end, err := time.Parse(layout, q.Get("end_date"))
+		if err != nil {
+			if s.debug {
+				log.Printf("⚠️  NWAC timeseries request without parseable end_date; leaving it alone")
+			}
+			route.Continue()
+			return
+		}
+		q.Set("start_date", end.Add(-time.Duration(hours)*time.Hour).Format(layout))
+		u.RawQuery = q.Encode()
+		newURL := u.String()
+		if s.debug {
+			log.Printf("📈 NWAC timeseries widened to %dh (start_date=%s)", hours, q.Get("start_date"))
+		}
+		route.Continue(playwright.RouteContinueOptions{URL: &newURL})
+	})
 }
 
 // ScrapeHTML extracts HTML from a page element

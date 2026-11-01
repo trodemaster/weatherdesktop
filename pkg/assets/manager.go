@@ -28,6 +28,16 @@ type ScrapeTarget struct {
 	Selector   string
 	OutputPath string
 	WaitTime   int // milliseconds
+	// ClickText, if set, is the exact text of an element to click after
+	// navigation and before waiting for Selector (e.g. a tab button).
+	ClickText string
+	// Viewport overrides the default page viewport when non-zero. Element
+	// screenshots of tall content inside scrollable modals get clipped to
+	// the viewport, so tall targets need a tall viewport.
+	Viewport image.Point
+	// Disabled targets are skipped by a full scrape but can still be run
+	// explicitly with -target / -scrape-target.
+	Disabled bool
 }
 
 // DownloadTarget defines an image download target
@@ -131,25 +141,41 @@ func (m *Manager) GetScrapeTargets() []ScrapeTarget {
 			WaitTime:   1000,
 		},
 		{
-			Name:       "NWAC Stevens Observations",
-			URL:        "https://nwac.us/data-portal/graph/21/",
-			Selector:   "#post-146 > div",
-			OutputPath: filepath.Join(m.AssetsDir, "nwac_stevens_observations.png"),
-			WaitTime:   15000, // Increased for slow NWAC site
+			Name:       "NWAC Schmidt Haus",
+			URL:        "https://nwac.us/weather/stations/map#/station-table/13",
+			Selector:   "#nac-station-timeseries-chart",
+			ClickText:  "Graphs",
+			Viewport:   image.Point{X: 1400, Y: 2600},
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus.png"),
+			WaitTime:   15000,
 		},
 		{
+			Name:       "NWAC Tye Mill",
+			URL:        "https://nwac.us/weather/stations/map#/station-table/18",
+			Selector:   "#nac-station-timeseries-chart",
+			ClickText:  "Graphs",
+			Viewport:   image.Point{X: 1400, Y: 2600},
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_tye_mill.png"),
+			WaitTime:   15000,
+		},
+		{
+			// Disabled until NWAC starts daily winter forecasts; the danger
+			// graphic doesn't exist off-season. Re-check the selector then.
 			Name:       "NWAC Avalanche Forecast",
-			URL:        "https://nwac.us/avalanche-forecast/#/stevens-pass",
-			Selector:   "#nac-tab-resizer > div > div:nth-child(1) > div > div.nac-danger.nac-mb-4 > div.nac-row > div.nac-dangerToday.nac-col-lg-8.nac-mb-3 > div.nac-dangerGraphic",
+			URL:        "https://nwac.us/forecasts/avalanche/stevens-pass",
+			Selector:   "#nac-forecast-container",
 			OutputPath: filepath.Join(m.AssetsDir, "nwac_stevens_avalanche_forcast.png"),
-			WaitTime:   15000, // Increased for slow NWAC site
+			WaitTime:   15000,
+			Disabled:   true,
 		},
 		{
+			// Disabled until NWAC starts daily winter forecasts.
 			Name:       "NWAC Avalanche Forecast Map",
 			URL:        "https://nwac.us",
-			Selector:   "#danger-map-widget",
+			Selector:   "#nac-danger-map-widget",
 			OutputPath: filepath.Join(m.AssetsDir, "nwac_avalanche_forcast.png"),
-			WaitTime:   15000, // Increased for slow NWAC site
+			WaitTime:   15000,
+			Disabled:   true,
 		},
 	}
 }
@@ -182,12 +208,43 @@ func (m *Manager) GetCropAssets() []Asset {
 			CropRect:   image.Rect(65, 110, 465, 630),
 			TargetSize: image.Point{X: 400, Y: 520},
 		},
+		// NWAC station charts are a vertical stack of ~224px Vega panels (1046px
+		// wide). Each crop pulls one panel; offsets come from the panel x-axis
+		// lines and shift if NWAC adds or removes a sensor at the station.
 		{
-			Name:       "NWAC Stevens Observations",
-			InputPath:  filepath.Join(m.AssetsDir, "nwac_stevens_observations.png"),
-			OutputPath: filepath.Join(m.AssetsDir, "nwac_stevens_observations_s.jpg"),
-			CropRect:   image.Rect(0, 0, 1140, 1439),
-			TargetSize: image.Point{X: 855, Y: 1079},
+			Name:       "NWAC Schmidt Haus Temp", // Air Temperature panel
+			InputPath:  filepath.Join(m.AssetsDir, "nwac_schmidt_haus.png"),
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_temp_s.jpg"),
+			CropRect:   image.Rect(0, 0, 1046, 227),
+			TargetSize: image.Point{X: 855, Y: 186},
+		},
+		{
+			Name:       "NWAC Schmidt Haus Precip", // Precip Accumulated 1hr panel
+			InputPath:  filepath.Join(m.AssetsDir, "nwac_schmidt_haus.png"),
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_precip_s.jpg"),
+			CropRect:   image.Rect(0, 452, 1046, 676),
+			TargetSize: image.Point{X: 855, Y: 183},
+		},
+		{
+			Name:       "NWAC Schmidt Haus 24hr Snow", // Snow Depth 24hr panel
+			InputPath:  filepath.Join(m.AssetsDir, "nwac_schmidt_haus.png"),
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_snow24_s.jpg"),
+			CropRect:   image.Rect(0, 900, 1046, 1124),
+			TargetSize: image.Point{X: 855, Y: 183},
+		},
+		{
+			Name:       "NWAC Schmidt Haus Snow Depth", // Snow Depth panel
+			InputPath:  filepath.Join(m.AssetsDir, "nwac_schmidt_haus.png"),
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_snowdepth_s.jpg"),
+			CropRect:   image.Rect(0, 1124, 1046, 1348),
+			TargetSize: image.Point{X: 855, Y: 183},
+		},
+		{
+			Name:       "NWAC Tye Mill Wind", // Wind Speed + direction panel
+			InputPath:  filepath.Join(m.AssetsDir, "nwac_tye_mill.png"),
+			OutputPath: filepath.Join(m.AssetsDir, "nwac_tye_mill_wind_s.jpg"),
+			CropRect:   image.Rect(0, 455, 1046, 675),
+			TargetSize: image.Point{X: 855, Y: 180},
 		},
 		{
 			Name:       "Stevens Pass Courtyard",
@@ -256,7 +313,11 @@ func (m *Manager) GetCompositeLayout() []CompositeLayer {
 		{ImagePath: filepath.Join(m.AssetsDir, "weather_gov_hourly_forecast_s.jpg"), Position: image.Point{X: 20, Y: 1130}},
 		{ImagePath: filepath.Join(m.AssetsDir, "weather_gov_extended_forecast_s.jpg"), Position: image.Point{X: 2680, Y: 1810}},
 		{ImagePath: filepath.Join(m.AssetsDir, "nwac_avalanche_forcast_s.jpg"), Position: image.Point{X: 3420, Y: 420}},
-		{ImagePath: filepath.Join(m.AssetsDir, "nwac_stevens_observations_s.jpg"), Position: image.Point{X: 20, Y: 20}},
+		{ImagePath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_temp_s.jpg"), Position: image.Point{X: 20, Y: 20}},
+		{ImagePath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_precip_s.jpg"), Position: image.Point{X: 20, Y: 216}},
+		{ImagePath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_snow24_s.jpg"), Position: image.Point{X: 20, Y: 409}},
+		{ImagePath: filepath.Join(m.AssetsDir, "nwac_schmidt_haus_snowdepth_s.jpg"), Position: image.Point{X: 20, Y: 602}},
+		{ImagePath: filepath.Join(m.AssetsDir, "nwac_tye_mill_wind_s.jpg"), Position: image.Point{X: 20, Y: 795}},
 		{ImagePath: filepath.Join(m.AssetsDir, "wsdot_us2_skykomish.jpg"), Position: image.Point{X: 900, Y: 20}},
 		{ImagePath: filepath.Join(m.AssetsDir, "wsdot_w_stevens.jpg"), Position: image.Point{X: 1250, Y: 20}},
 		{ImagePath: filepath.Join(m.AssetsDir, "wsdot_big_windy.jpg"), Position: image.Point{X: 1600, Y: 20}},

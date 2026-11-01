@@ -73,6 +73,13 @@ func (s *Scraper) ScrapeAll(mgr *assets.Manager) error {
 	targets := mgr.GetScrapeTargets()
 	
 	for _, target := range targets {
+		if target.Disabled {
+			if s.debug {
+				log.Printf("⏭️  Skipping disabled target: %s", target.Name)
+			}
+			continue
+		}
+
 		if s.debug {
 			log.Printf("\n🌐 Scraping: %s", target.Name)
 		}
@@ -144,7 +151,13 @@ func (s *Scraper) scrapeTarget(target assets.ScrapeTarget) error {
 	}
 	
 	// Create new page
-	page, err := s.browser.NewPage()
+	var pageOpts []playwright.BrowserNewPageOptions
+	if target.Viewport.X > 0 && target.Viewport.Y > 0 {
+		pageOpts = append(pageOpts, playwright.BrowserNewPageOptions{
+			Viewport: &playwright.Size{Width: target.Viewport.X, Height: target.Viewport.Y},
+		})
+	}
+	page, err := s.browser.NewPage(pageOpts...)
 	if err != nil {
 		return fmt.Errorf("failed to create page: %w", err)
 	}
@@ -188,6 +201,18 @@ func (s *Scraper) scrapeTarget(target assets.ScrapeTarget) error {
 	waitTime := target.WaitTime
 	if waitTime == 0 {
 		waitTime = 1000 // Default 1 second
+	}
+
+	// Click a tab/button first if the target needs it (e.g. NWAC station "Graphs" tab)
+	if target.ClickText != "" {
+		if s.debug {
+			log.Printf("🖱️  Clicking %q...", target.ClickText)
+		}
+		if err := page.GetByText(target.ClickText, playwright.PageGetByTextOptions{Exact: playwright.Bool(true)}).First().Click(playwright.LocatorClickOptions{
+			Timeout: playwright.Float(float64(waitTime)),
+		}); err != nil {
+			return fmt.Errorf("click %q failed: %w", target.ClickText, err)
+		}
 	}
 
 	if s.debug {

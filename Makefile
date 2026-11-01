@@ -27,7 +27,11 @@ rebuild:
 	@$(MAKE) docker-build build docker-restart
 	@echo "✓ Complete rebuild finished"
 	@echo "  - Docker image: weatherdesktop-wd-worker"
+ifeq ($(GOOS),darwin)
 	@echo "  - Host binary: $(BUILD_DIR)/$(BINARY_NAME)"
+else
+	@echo "  - Host binary: skipped on $(GOOS) (macOS only)"
+endif
 
 # Build the binary for current OS/arch
 .PHONY: build

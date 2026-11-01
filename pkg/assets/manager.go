@@ -3,6 +3,7 @@ package assets
 import (
 	"image"
 	"path/filepath"
+	"time"
 )
 
 // Manager handles asset paths and configurations
@@ -10,6 +11,9 @@ type Manager struct {
 	AssetsDir   string
 	RenderedDir string
 	GraphicsDir string
+	// CacheDir holds the last good copy of cached scrape targets. Unlike
+	// AssetsDir it is not flushed between runs.
+	CacheDir string
 }
 
 // NewManager creates a new asset manager
@@ -18,6 +22,7 @@ func NewManager(workDir string) *Manager {
 		AssetsDir:   filepath.Join(workDir, "assets"),
 		RenderedDir: filepath.Join(workDir, "rendered"),
 		GraphicsDir: filepath.Join(workDir, "graphics"),
+		CacheDir:    filepath.Join(workDir, "cache"),
 	}
 }
 
@@ -42,6 +47,13 @@ type ScrapeTarget struct {
 	// by rewriting start_date on the page's api.snowobs.com timeseries request
 	// (the modal only offers 24h, 7 day or a day-granular date picker).
 	NWACHours int
+	// CacheFor, when > 0, reuses the last good scrape (kept in CacheDir) for
+	// this long instead of scraping again, so slow sites are hit less often.
+	CacheFor time.Duration
+	// StaleFor, when > 0, is how old a cached copy may be and still stand in
+	// when a scrape fails (after its retry). Without it a failed panel is left
+	// out of the HUD.
+	StaleFor time.Duration
 	// Disabled targets are skipped by a full scrape but can still be run
 	// explicitly with -target / -scrape-target.
 	Disabled bool
@@ -157,6 +169,8 @@ func (m *Manager) GetScrapeTargets() []ScrapeTarget {
 			Viewport:    image.Point{X: 560, Y: 2600},
 			DeviceScale: 2,
 			NWACHours:   48,
+			CacheFor:    time.Hour,
+			StaleFor:    6 * time.Hour,
 			OutputPath:  filepath.Join(m.AssetsDir, "nwac_tye_mill.png"),
 			WaitTime:    15000,
 		},
@@ -168,6 +182,8 @@ func (m *Manager) GetScrapeTargets() []ScrapeTarget {
 			Viewport:    image.Point{X: 560, Y: 2600},
 			DeviceScale: 2,
 			NWACHours:   48,
+			CacheFor:    time.Hour,
+			StaleFor:    6 * time.Hour,
 			OutputPath:  filepath.Join(m.AssetsDir, "nwac_brooks.png"),
 			WaitTime:    15000,
 		},

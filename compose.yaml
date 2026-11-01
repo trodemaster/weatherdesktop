@@ -10,6 +10,7 @@ services:
       - ./assets:/app/assets
       - ./rendered:/app/rendered
       - ./graphics:/app/graphics
+      - ./cache:/app/cache
     working_dir: /app
     init: true
     restart: unless-stopped

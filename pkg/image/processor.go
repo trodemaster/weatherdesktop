@@ -33,7 +33,9 @@ func (p *Processor) ProcessAll() error {
 		
 		if err := p.processAsset(asset); err != nil {
 			log.Printf("Failed to process %s: %v", asset.Name, err)
-			// Continue with other assets even if one fails
+			// Drop any previous output so the compositor leaves this panel
+			// out rather than drawing a stale one. Continue with other assets.
+			os.Remove(asset.OutputPath)
 		}
 	}
 	

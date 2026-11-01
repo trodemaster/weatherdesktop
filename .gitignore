@@ -12,3 +12,4 @@ scrape/.venv_scrape
 .envrc
 assets/*
 !graphics/*.png
+cache/

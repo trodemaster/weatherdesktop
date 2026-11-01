@@ -4,6 +4,9 @@ rendered/
 # Exclude assets (will be mounted as volume at runtime)
 assets/
 
+# Exclude the scrape cache (mounted as a volume at runtime)
+cache/
+
 # Exclude build artifacts
 wd
 wd-worker

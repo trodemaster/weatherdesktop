@@ -1,11 +1,11 @@
 package playwright
 
 import (
-	"encoding/base64"
 	"fmt"
 	"log"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -81,25 +81,92 @@ func (s *Scraper) ScrapeAll(mgr *assets.Manager) error {
 			continue
 		}
 
-		if s.debug {
-			log.Printf("\n🌐 Scraping: %s", target.Name)
-		}
-		
-		if err := s.scrapeTarget(target); err != nil {
-			log.Printf("❌ Failed to scrape %s: %v", target.Name, err)
-			// Create fallback image
-			if err := s.createFallbackImage(target.OutputPath); err != nil {
-				log.Printf("Warning: Failed to create fallback image: %v", err)
+		s.scrapeWithFallbacks(mgr, target)
+	}
+
+	return nil
+}
+
+// scrapeWithFallbacks scrapes one target for a full run. Cached targets reuse
+// a fresh cached copy instead of scraping. A failed scrape is retried once;
+// if it still fails, a cached copy within StaleFor stands in, and otherwise
+// the output is removed so the panel is left out of the HUD instead of being
+// drawn from a placeholder.
+func (s *Scraper) scrapeWithFallbacks(mgr *assets.Manager, target assets.ScrapeTarget) {
+	// Debug mode writes timestamped files, so it always scrapes and skips the cache.
+	useCache := target.CacheFor > 0 && !s.debug
+	cachePath := filepath.Join(mgr.CacheDir, filepath.Base(target.OutputPath))
+
+	if useCache {
+		if age, ok := fileAge(cachePath); ok && age < target.CacheFor {
+			if err := copyFile(cachePath, target.OutputPath); err == nil {
+				log.Printf("Using cached %s (%s old)", target.Name, age.Round(time.Minute))
+				return
+			} else {
+				log.Printf("Warning: failed to use cached %s: %v", target.Name, err)
 			}
-			continue
 		}
-		
+	}
+
+	if s.debug {
+		log.Printf("\n🌐 Scraping: %s", target.Name)
+	}
+
+	err := s.scrapeTarget(target)
+	if err != nil {
+		log.Printf("⚠️  Scrape of %s failed, retrying once: %v", target.Name, err)
+		err = s.scrapeTarget(target)
+	}
+
+	if err == nil {
 		if !s.debug {
 			log.Printf("Saved screenshot to %s", target.OutputPath)
 		}
+		if useCache {
+			if err := os.MkdirAll(mgr.CacheDir, 0755); err == nil {
+				err = copyFile(target.OutputPath, cachePath)
+			}
+			if err != nil {
+				log.Printf("Warning: failed to cache %s: %v", target.Name, err)
+			}
+		}
+		return
 	}
-	
-	return nil
+
+	log.Printf("❌ Failed to scrape %s: %v", target.Name, err)
+	os.Remove(target.OutputPath)
+	if useCache && target.StaleFor > 0 {
+		if age, ok := fileAge(cachePath); ok && age < target.StaleFor {
+			if err := copyFile(cachePath, target.OutputPath); err == nil {
+				log.Printf("Using stale cached %s (%s old)", target.Name, age.Round(time.Minute))
+				return
+			}
+		}
+	}
+	log.Printf("Leaving %s out of this render", target.Name)
+}
+
+// fileAge returns how long ago path was modified, and whether it exists.
+func fileAge(path string) (time.Duration, bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, false
+	}
+	return time.Since(info.ModTime()), true
+}
+
+// copyFile copies src to dst via a temp file and rename, so readers never see
+// a partial file.
+func copyFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, data, 0644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
 }
 
 // ScrapeFiltered scrapes only targets matching the filter
@@ -478,18 +545,6 @@ func (s *Scraper) ScrapeHTML(target assets.ScrapeTarget) error {
 	}
 	
 	return nil
-}
-
-// createFallbackImage creates an empty placeholder image
-func (s *Scraper) createFallbackImage(destPath string) error {
-	// Create a 1x1 transparent PNG
-	transparentPNG := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-	data, err := base64.StdEncoding.DecodeString(transparentPNG)
-	if err != nil {
-		return err
-	}
-	
-	return os.WriteFile(destPath, data, 0644)
 }
 
 // min returns the minimum of two integers

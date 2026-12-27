@@ -23,18 +23,26 @@ it as the wallpaper, so they need no Docker:
 
 ```bash
 make build cacheflush
-./wd -fetch https://winter.jibb.tv
+./wd -fetch https://winter.jibb.tv -no-archive
 ```
 
-`-fetch` reads `latest.json` and does nothing if that image is already in
-`rendered/`. Otherwise it downloads the image and sets it. Nothing is ever deleted from `rendered/`, so the full history stays available for movies.
+`-fetch` reads `latest.json` and does nothing if it already has that image. Otherwise it
+downloads the image and sets it. What happens to older images:
+
+- **With `-no-archive`** (what the Macs use, because darkstar keeps the archive): images go
+  to `current/`. After each change, `wd` deletes all but the newest two and any that a
+  desktop Space still shows. macOS only updates the visible Space, so the others keep
+  pointing at older images. If the macOS wallpaper record can't be read, nothing is deleted.
+- **Without it:** every image is kept in `rendered/`.
+
+`-no-archive` never touches `rendered/`. If a host has an old archive there, delete it by hand.
 If the server can't be reached, it keeps the current wallpaper and exits 0.
 
 Two LaunchAgents per host:
 
 | Job | Plist | What |
 |---|---|---|
-| `tv.jibb.wd` | `machine-cfg/<host>/tv.jibb.wd.plist` | `wd -fetch` at :x4 and :x9 of each hour (renders start at :x0/:x5 and take about 3 minutes), at login, and once after wake |
+| `tv.jibb.wd` | `machine-cfg/<host>/tv.jibb.wd.plist` | `wd -fetch -no-archive` at :x4 and :x9 of each hour (renders start at :x0/:x5 and take about 3 minutes), at login, and once after wake |
 | `tv.jibb.weatherdesktop.cacheflush` | `tv.jibb.weatherdesktop.cacheflush.plist` (this repo) | nightly wallpaper-cache cleanup; `cacheflush` needs Full Disk Access (see TROUBLESHOOTING.md) |
 
 Each image has a unique name, so the cacheflush job is still needed; see

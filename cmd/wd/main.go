@@ -27,6 +27,7 @@ var (
 	scrapeTargetFlag = flag.String("scrape-target", "", "Test specific scrape target by name")
 	listTargetsFlag = flag.Bool("list-targets", false, "List all available scrape targets and exit")
 	fetchFlag       = flag.String("fetch", "", "Fetch the latest image from a winter server (e.g. https://winter.jibb.tv) and set it as the wallpaper")
+	noArchiveFlag   = flag.Bool("no-archive", false, "With -fetch: keep only the images still in use, in current/, instead of every image in rendered/")
 )
 
 func main() {
@@ -48,6 +49,8 @@ func main() {
 		fmt.Fprintf(os.Stderr, "\nCLIENT OPTIONS:\n")
 		fmt.Fprintf(os.Stderr, "   -fetch <url>          Fetch the latest image from a winter server and set it\n")
 		fmt.Fprintf(os.Stderr, "                         as the wallpaper (no Docker; skips if unchanged)\n")
+		fmt.Fprintf(os.Stderr, "   -no-archive           With -fetch: keep only the images still in use, in current/,\n")
+		fmt.Fprintf(os.Stderr, "                         instead of every image in rendered/\n")
 		fmt.Fprintf(os.Stderr, "\nDEBUG OPTIONS:\n")
 		fmt.Fprintf(os.Stderr, "   -debug                Enable debug output\n")
 		fmt.Fprintf(os.Stderr, "   -list-targets         List all available scrape targets\n")
@@ -57,7 +60,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "   wd -s -debug\n")
 		fmt.Fprintf(os.Stderr, "   wd -set-desktop ./rendered/hud-251102-1056.jpg\n")
 		fmt.Fprintf(os.Stderr, "   wd -p -clear-cache              # Set desktop with full cache cleanup\n")
-		fmt.Fprintf(os.Stderr, "   wd -fetch https://winter.jibb.tv\n")
+		fmt.Fprintf(os.Stderr, "   wd -fetch https://winter.jibb.tv -no-archive\n")
 	}
 	
 	flag.Parse()
@@ -74,7 +77,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("Failed to get script directory: %v", err)
 		}
-		if err := fetchFromServer(*fetchFlag, scriptDir); err != nil {
+		if err := fetchFromServer(*fetchFlag, scriptDir, *noArchiveFlag); err != nil {
 			log.Fatalf("Failed to set desktop: %v", err)
 		}
 		return

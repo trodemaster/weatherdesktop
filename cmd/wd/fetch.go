@@ -25,14 +25,17 @@ type winterLatest struct {
 }
 
 // fetchFromServer is the client half of the darkstar split: instead of rendering
-// locally, poll <baseURL>/latest.json and, when the image changed, download it into
-// rendered/ and set it as the wallpaper. Image URLs are immutable, so the local
+// locally, poll <baseURL>/latest.json and, when the image changed, download it and set
+// it as the wallpaper. Image URLs are immutable, so the local
 // filename doubles as the cache key.
 //
 // A server that can't be reached is not an error: the current wallpaper stays and the
-// next run tries again. Only a failed wallpaper set returns an error. Downloaded
-// images accumulate in rendered/ and are never deleted (they are kept for making movies).
-func fetchFromServer(baseURL string, scriptDir string) error {
+// next run tries again. Only a failed wallpaper set returns an error.
+//
+// By default images accumulate in rendered/ and are never deleted. With noArchive they go
+// to current/, which is pruned after each wallpaper change (see pruneImages). The separate
+// directory means that turning noArchive on never deletes an existing rendered/ archive.
+func fetchFromServer(baseURL string, scriptDir string, noArchive bool) error {
 	baseURL = strings.TrimSuffix(baseURL, "/")
 	client := &http.Client{Timeout: 60 * time.Second}
 
@@ -42,13 +45,16 @@ func fetchFromServer(baseURL string, scriptDir string) error {
 		return nil
 	}
 
-	renderedDir := filepath.Join(scriptDir, "rendered")
-	if err := os.MkdirAll(renderedDir, 0755); err != nil {
-		return fmt.Errorf("failed to create rendered directory: %w", err)
+	imageDir := filepath.Join(scriptDir, "rendered")
+	if noArchive {
+		imageDir = filepath.Join(scriptDir, "current")
+	}
+	if err := os.MkdirAll(imageDir, 0755); err != nil {
+		return fmt.Errorf("failed to create image directory: %w", err)
 	}
 
 	name := path.Base(latest.Image)
-	dest := filepath.Join(renderedDir, name)
+	dest := filepath.Join(imageDir, name)
 	if _, err := os.Stat(dest); err == nil {
 		log.Printf("Fetch: %s is current (generated %s), nothing to do", name, latest.Generated)
 		return nil
@@ -67,6 +73,21 @@ func fetchFromServer(baseURL string, scriptDir string) error {
 		return err
 	}
 	log.Println("✓ Desktop wallpaper set successfully on all screens")
+
+	if noArchive {
+		// The wallpaper is already set, so a failed cleanup is only a warning.
+		store, err := wallpaperStorePath()
+		if err != nil {
+			log.Printf("Fetch: Warning: %v (no old images deleted)", err)
+			return nil
+		}
+		deleted, err := pruneImages(imageDir, store)
+		if err != nil {
+			log.Printf("Fetch: Warning: %v (no old images deleted)", err)
+			return nil
+		}
+		log.Printf("Fetch: Deleted %d old image(s) from %s", deleted, imageDir)
+	}
 	return nil
 }
 
